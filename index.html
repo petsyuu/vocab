@@ -303,6 +303,22 @@ body>.wrap{position:relative;z-index:1}
     <p class="hint">字卡按「記得」，這個字會晚一點再出現（隔天、2、4、7、15 天）；按「忘記了」就從頭再來。連續答對 5 次算熟記。</p>
   </section>
 
+  <section id="tab-sent" class="wrap" style="gap:12px" hidden>
+    <div class="card">
+      <form id="sentForm" autocomplete="off">
+        <label>英文句子<textarea id="sEn" required placeholder="Could you give me a hand with this?" autocapitalize="sentences" style="font-family:var(--display);font-size:1.15rem"></textarea></label>
+        <button type="button" class="btn line" id="sAuto2"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8z"/></svg><span>自動翻成中文</span></button>
+        <label>中文意思<input id="sZh" required placeholder="可以幫我一下這個嗎？"></label>
+        <label>備註（選填）<input id="sNote" placeholder="例如：在哪裡聽到的、什麼時候用"></label>
+        <div class="btns"><button type="button" class="play sm ghost" id="sSay" aria-label="聽發音" style="flex:none"></button><button class="btn amber" type="submit">加入句子本</button></div>
+        <p class="toast" id="sToast" aria-live="polite"></p>
+      </form>
+    </div>
+    <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="sq" type="search" placeholder="搜尋句子"></div>
+    <ul class="wl" id="sentList"></ul>
+    <div id="sentEmpty" class="card empty" hidden><div class="big">還沒有句子</div><p>把想學的英文句子存在這裡，隨時點喇叭聽。</p></div>
+  </section>
+
   <section id="tab-review" class="wrap" hidden><div id="reviewArea" class="wrap" style="gap:14px"></div></section>
 
   <section id="tab-quiz" class="wrap" style="gap:14px" hidden>
@@ -319,7 +335,7 @@ body>.wrap{position:relative;z-index:1}
   <button role="tab" data-tab="home" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg>今天</button>
   <button role="tab" data-tab="list" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/></svg>單字本</button>
   <button role="tab" data-tab="add" class="add" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 6v12M6 12h12"/></svg>新增</button>
-  <button role="tab" data-tab="review" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="6" width="14" height="14" rx="2"/><path d="M7 6V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-2"/></svg>字卡</button>
+  <button role="tab" data-tab="sent" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg>句子本</button>
   <button role="tab" data-tab="quiz" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/></svg>測驗</button>
 </div></nav>
 
@@ -394,7 +410,9 @@ function applySkin(){
   document.querySelectorAll('.skin').forEach(b => b.setAttribute('aria-pressed', b.dataset.skin === S.skin));
 }
 applySkin();
-let col = null, sampleFn = null;
+let col = null, sampleFn = null, scol = null;
+const LSN = 'vocab.sents.v1';
+let sents = jget(LSN, []);
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -465,7 +483,7 @@ function speak(text, btn, slow){
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-say],[data-text]'); if (!b) return;
   e.stopPropagation();
-  const txt = b.dataset.text ?? byId(b.dataset.say)?.en;
+  const txt = b.dataset.text ?? (byId(b.dataset.say)?.en || sents.find(x => x.id === b.dataset.say)?.en);
   speak(txt, b.classList.contains('play') ? b : null, b.dataset.slow === '1');
 }, true);
 const playBtn = (id, cls = '', label = '聽發音') => `<button type="button" class="play ${cls}" data-say="${id}" aria-label="${label}">${ICON_PLAY}</button>`;
@@ -501,11 +519,12 @@ document.querySelectorAll('.tabbar button').forEach(b => b.addEventListener('cli
 function showTab(t){
   tab = t;
   document.querySelectorAll('.tabbar button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));
-  ['home','list','add','review','quiz'].forEach(k => $('#tab-' + k).hidden = k !== t);
+  ['home','list','add','review','quiz','sent'].forEach(k => $('#tab-' + k).hidden = k !== t);
   if (t === 'home') renderHome();
   if (t === 'list') renderList();
   if (t === 'review') startReview();
   if (t === 'quiz') nextQuestion(false);
+  if (t === 'sent') renderSents();
   window.scrollTo(0, 0);
   try { localStorage.setItem('vocab.tab', t); } catch {}
 }
@@ -540,13 +559,13 @@ function renderStats(){
   $('#todayTitle').textContent = !words.length ? '還沒有單字' : due ? `今天還有 ${due} 個字要複習` : '今天的複習完成了';
   $('#todayText').textContent = !words.length ? '先到「新增」輸入你想記住的字，或加入範例試試看。'
     : due ? `今天已經練了 ${done} 次。` : `今天練了 ${done} 次，明天再繼續。`;
-  $('#startBtn span').textContent = !words.length ? '新增單字' : due ? '開始複習' : '再練一輪';
+  $('#startBtn span').textContent = !words.length ? '新增單字' : '開始測驗';
   let s = 0, t = Date.now(); if (!meta.days[dkey(t)]) t -= DAY;
   while (meta.days[dkey(t)]) { s++; t -= DAY; }
   $('#sStreak').textContent = s;
   $('#week').innerHTML = Array.from({ length: 7 }, (_, i) => `<i class="${meta.days[dkey(Date.now() - (6 - i) * DAY)] ? 'on' : ''}"></i>`).join('');
 }
-$('#startBtn').onclick = () => { if (!words.length) return showTab('add'); const any = words.some(isDue); showTab('review'); if (!any) startReview(true); };
+$('#startBtn').onclick = () => { if (!words.length) return showTab('add'); showTab('quiz'); };
 function addSamples(){
   const have = new Set(words.map(w => w.en.toLowerCase()));
   SAMPLES.filter(s => !have.has(s.en)).forEach(s => persist(newWord(s)));
@@ -818,6 +837,63 @@ $('#pasteGo').onclick = () => {
   try { const n = importText($('#pasteBox').value); flash(n ? `已匯入 ${n} 個單字` : '這些單字之前已經匯入過了'); $('#pasteBox').value = ''; $('#pasteArea').hidden = true; }
   catch { flash('貼上的內容不對，請回 Claude 版重新按「複製全部單字」'); }
 };
+// ---------- sentence book ----------
+$('#sSay').innerHTML = ICON_PLAY;
+$('#sSay').onclick = () => { const v = $('#sEn').value.trim(); v ? speak(v, $('#sSay')) : flash('先輸入英文句子'); };
+async function saveSent(x){
+  const i = sents.findIndex(y => y.id === x.id); if (i >= 0) sents[i] = x; else sents.push(x);
+  jset(LSN, sents); renderSents();
+  if (scol) { try { await scol.doc(x.id).set(x); } catch {} }
+}
+async function removeSent(id){
+  sents = sents.filter(x => x.id !== id); jset(LSN, sents); renderSents();
+  if (scol) { try { await scol.doc(id).delete(); } catch {} }
+}
+$('#sentForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const en = $('#sEn').value.trim(), zh = $('#sZh').value.trim();
+  if (!en || !zh) return;
+  saveSent({ id: uid(), en, zh, note: $('#sNote').value.trim(), created: Date.now() });
+  $('#sToast').className = 'toast'; $('#sToast').textContent = '已加入句子本';
+  e.target.reset();
+});
+$('#sAuto2').onclick = async () => {
+  const en = $('#sEn').value.trim(), t = $('#sToast'), label = $('#sAuto2 span');
+  if (!en) { t.className = 'toast err'; t.textContent = '先輸入英文句子'; return; }
+  $('#sAuto2').disabled = true; const old = label.textContent; label.textContent = '翻譯中…';
+  try { const zh = await tr(en); if (!zh) throw 0; $('#sZh').value = zh; t.className = 'toast'; t.textContent = '翻好了，確認一下再加入。'; }
+  catch { t.className = 'toast err'; t.textContent = '翻譯失敗，請手動輸入中文。'; }
+  finally { $('#sAuto2').disabled = false; label.textContent = old; }
+};
+$('#sq').addEventListener('input', () => renderSents());
+let pendingSentDel = null;
+function renderSents(){
+  const q = $('#sq').value.trim().toLowerCase();
+  const list = sents.filter(x => !q || x.en.toLowerCase().includes(q) || x.zh.includes(q)).sort((a, b) => b.created - a.created);
+  $('#sentList').innerHTML = list.map(x => `
+    <li class="wi">
+      <div class="w" style="font-size:1.2rem;line-height:1.35">${esc(x.en)}</div>
+      ${playBtn(x.id, 'sm', '念出這句')}
+      <div class="zh">${esc(x.zh)}</div>
+      ${x.note ? `<div class="ex" style="font-family:var(--body);font-style:normal;font-size:.82rem">${esc(x.note)}</div>` : ''}
+      <div class="foot">
+        <button class="linkbtn" data-say="${x.id}" data-slow="1">慢速念</button>
+        ${pendingSentDel === x.id
+          ? `<span><button class="linkbtn danger" data-sdel="${x.id}">確定刪除</button><button class="linkbtn" data-scancel>取消</button></span>`
+          : `<button class="linkbtn" data-sask="${x.id}">刪除</button>`}
+      </div>
+    </li>`).join('');
+  $('#sentEmpty').hidden = !!list.length;
+  if (!list.length && sents.length) $('#sentEmpty').innerHTML = '<p>找不到符合的句子。</p>';
+  else $('#sentEmpty').innerHTML = '<div class="big">還沒有句子</div><p>把想學的英文句子存在這裡，隨時點喇叭聽。</p>';
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-sask],[data-sdel],[data-scancel]'); if (!t) return;
+  if (t.dataset.sask) { pendingSentDel = t.dataset.sask; renderSents(); }
+  if (t.dataset.sdel) { pendingSentDel = null; removeSent(t.dataset.sdel); }
+  if (t.dataset.scancel !== undefined) { pendingSentDel = null; renderSents(); }
+});
+
 // ---------- cloud sync (Firebase) ----------
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyChJba5Ao6socqyTgvqx6Gkwbh7vGvvdt0",
@@ -848,15 +924,29 @@ const FIREBASE_CONFIG = {
   $('#cReset').onclick = () => { const e = creds()[0]; if (!e) return msg('先在上面輸入你的電子郵件', true);
     auth.sendPasswordResetEmail(e).then(() => msg('已寄出重設密碼的信，請到信箱查看')).catch(fail); };
   $('#cLogout').onclick = () => auth.signOut();
-  let unsub = null;
+  let unsub = null, sunsub = null;
   auth.onAuthStateChanged(user => {
     if (unsub) { unsub(); unsub = null; }
-    col = null;
+    if (sunsub) { sunsub(); sunsub = null; }
+    col = null; scol = null;
     $('#cloudOut').hidden = !!user; $('#cloudIn').hidden = !user;
     if (!user) { setSync('單字存在這支手機裡'); return; }
     $('#cWho').textContent = user.email; msg(''); $('#cPass').value = '';
     setSync('同步中…');
     const c = fs.collection('users/' + user.uid + '/words');
+    const sc = fs.collection('users/' + user.uid + '/sentences');
+    let sfirst = true;
+    sunsub = sc.onSnapshot(async snap => {
+      const remote = snap.docs.map(d => d.data()).filter(Boolean);
+      if (sfirst) {
+        sfirst = false; scol = sc;
+        const ids = new Set(remote.map(x => x.id));
+        const localOnly = sents.filter(x => !ids.has(x.id));
+        if (localOnly.length) { try { const b = fs.batch(); localOnly.slice(0, 450).forEach(x => b.set(sc.doc(x.id), x)); await b.commit(); } catch {} return; }
+      }
+      sents = remote.map(x => ({ ...x })); jset(LSN, sents);
+      if (tab === 'sent') renderSents();
+    }, () => { scol = null; });
     let first = true;
     unsub = c.onSnapshot(async snap => {
       const all = snap.docs.map(d => d.data()).filter(Boolean);
@@ -903,7 +993,7 @@ if ('serviceWorker' in navigator) window.addEventListener('load', () => navigato
 
 if (hasTTS) { loadVoices(); try { speechSynthesis.addEventListener('voiceschanged', loadVoices); } catch {} }
 renderHome();
-try { const t = localStorage.getItem('vocab.tab'); if (t === 'list' || t === 'add') showTab(t); } catch {}
+try { const t = localStorage.getItem('vocab.tab'); if (t === 'list' || t === 'add' || t === 'sent') showTab(t); } catch {}
 })();
 </script>
 
